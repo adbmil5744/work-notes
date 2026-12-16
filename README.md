@@ -2,6 +2,8 @@
 
 A standalone phone-first prototype for turning a spoken work recap into reviewed time entries. No account, subscription, or assistant connection is needed to run the app. The samples are invented. No work logs or raw voice notes are included.
 
+Version 3 fixes two reported issues: long dictated paragraphs without punctuation now split into separate entries (compound durations like "1 hour 15 minutes" stay together, and "the rest"/"remainder" lines still resolve against a stated workday window), and the Google Sheets connection quotes sheet-tab names in every request (names with spaces are rejected with HTTP 400 otherwise) and says when an error came from something between the app and Google, such as a network filter, instead of from Google itself.
+
 Version 2 adds optional start and end times and an optional project on each entry, and can copy reviewed entries to your own private Google Sheet so your computer and phone share one log. The sheet also adds daily and weekly totals and a July–June fiscal-year view with expected versus actual hours and time off. Everything still works without the sheet: with no sign-in, entries save only in the browser, exactly as before.
 
 ## Try it on a computer

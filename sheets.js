@@ -13,6 +13,8 @@ const SHEETS_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SYNC_KEY = 'work-notes.sync.v1';
 const FY_START = '2026-07-01';
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+// A1 ranges must single-quote sheet names; names with spaces ('Read me', 'Time off', 'Fiscal year') fail with HTTP 400 otherwise.
+const qTab = t => "'" + String(t).replace(/'/g, "''") + "'!";
 
 function entryToRow(e, bucketName) {
   return [e.id, e.date, e.start || '', e.end || '', e.mins,
@@ -197,7 +199,7 @@ function templateBatchData(tpl) {
       for (let c = 1; c <= maxCol; c++) row.push(parsed[r + ':' + c] ?? '');
       values.push(row);
     }
-    out.push({ range: `${tab}!A1:${colLetter(maxCol)}${maxRow}`, values });
+    out.push({ range: `${qTab(tab)}A1:${colLetter(maxCol)}${maxRow}`, values });
   }
   return out;
 }
@@ -299,9 +301,10 @@ const WorkNotesSync = (() => {
     });
     if (res.status === 401 && retry) { await refreshToken(); return api(path, { method, body, retry: false }); }
     if (!res.ok) {
-      let msg = 'Google Sheets returned an error (' + res.status + ').';
-      try { msg = (await res.json()).error.message || msg; } catch {}
-      throw new Error(msg);
+      let detail = '';
+      try { detail = (await res.json()).error.message || ''; } catch {}
+      if (detail) throw new Error(detail);
+      throw new Error('Google Sheets returned an error (' + res.status + ') with no Google error details, so the block likely happened before the request reached Google. On a filtered network, check that sheets.googleapis.com is allowed.');
     }
     return res.status === 204 ? {} : res.json();
   }
@@ -316,7 +319,7 @@ const WorkNotesSync = (() => {
     const q = encodeURIComponent(`name='${SHEET_TITLE}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`);
     const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime)&spaces=drive&orderBy=createdTime`, { headers: { Authorization: 'Bearer ' + token } });
     if (res.status === 401 && retry) { await refreshToken(); return findExistingSheets(false); }
-    if (!res.ok) { let msg = 'The Drive search for an existing sheet failed (' + res.status + ').'; try { msg = (await res.json()).error.message || msg; } catch {} throw new Error(msg); }
+    if (!res.ok) { let detail = ''; try { detail = (await res.json()).error.message || ''; } catch {} if (detail) throw new Error(detail); throw new Error('The Drive search for an existing sheet failed (' + res.status + ') with no Google error details, so the block likely happened before the request reached Google. On a filtered network, check that www.googleapis.com is allowed.'); }
     return (await res.json()).files || [];
   }
 
@@ -348,18 +351,18 @@ const WorkNotesSync = (() => {
   }
 
   async function ensureHeaders() {
-    const got = await api(range(SHEETS_TAB + '!A1:J1'));
+    const got = await api(range(qTab(SHEETS_TAB) + 'A1:J1'));
     const first = got.values && got.values[0] ? got.values[0] : [];
     const matches = SHEETS_HEADERS.every((h, i) => String(first[i] || '').trim().toLowerCase() === h.toLowerCase());
     if (!matches) {
       if (first.length && first.some(c => String(c).trim())) throw new Error('The Entries tab has a different header row. Fix row 1 by hand to match the template.');
-      await api(range(SHEETS_TAB + '!A1:J1') + '?valueInputOption=RAW', { method: 'PUT', body: { values: [SHEETS_HEADERS] } });
+      await api(range(qTab(SHEETS_TAB) + 'A1:J1') + '?valueInputOption=RAW', { method: 'PUT', body: { values: [SHEETS_HEADERS] } });
     }
     return true;
   }
 
-  const readIds = async () => (await api(range(SHEETS_TAB + '!A2:A'))).values || [];
-  const readAll = async () => (await api(range(SHEETS_TAB + '!A2:J'))).values || [];
+  const readIds = async () => (await api(range(qTab(SHEETS_TAB) + 'A2:A'))).values || [];
+  const readAll = async () => (await api(range(qTab(SHEETS_TAB) + 'A2:J'))).values || [];
 
   // Push queued local changes to the sheet.
   async function push(bucketName) {
@@ -377,10 +380,10 @@ const WorkNotesSync = (() => {
     const upserts = s.pending.filter(o => o.op === 'upsert').map(o => o.entry);
     const { updates, appends } = planUpserts(rowMap, upserts, bucketName);
     for (const u of updates) {
-      await api(range(`${SHEETS_TAB}!A${u.row}:J${u.row}`) + '?valueInputOption=USER_ENTERED', { method: 'PUT', body: { values: [u.values] } });
+      await api(range(`${qTab(SHEETS_TAB)}A${u.row}:J${u.row}`) + '?valueInputOption=USER_ENTERED', { method: 'PUT', body: { values: [u.values] } });
     }
     if (appends.length) {
-      await api(range(SHEETS_TAB + '!A1:J1') + '/append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS', { method: 'POST', body: { values: appends } });
+      await api(range(qTab(SHEETS_TAB) + 'A1:J1') + '/append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS', { method: 'POST', body: { values: appends } });
     }
     const pushed = dels.length + upserts.length;
     s.syncedIds = [...new Set([...s.syncedIds, ...upserts.map(e => e.id)])].filter(id => !s.pending.some(o => o.op === 'delete' && o.id === id));

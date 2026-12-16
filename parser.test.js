@@ -16,4 +16,16 @@ assert.deepEqual(small('On Friday, 30 minutes admin.'),[['5',30,'']]);
 assert.deepEqual(small('From 10 pm to midnight, board.'),[['9',120,day]]);
 assert.deepEqual(small('From 1 pm to 2 pm, 20 minutes admin.'),[['5',null,day]]);
 assert.deepEqual(small('From 10 pm to 1 am, finance. From 1 am to 2 am, admin.'),[['8',120,day],['8',60,'2026-12-15'],['5',60,'']]);
-console.log('15 parser checks passed');
+// Dictation usually arrives without punctuation. The same content must split
+// into the same entries as the punctuated original sample.
+assert.deepEqual(small('I worked from 9:15, actually 9 am to 11:30 am 20 minutes helping a colleague 1 hour 15 minutes management 15 minutes break put the remainder in admin'),[['12',20,day],['3',75,day],['break',15,day],['5',40,day]]);
+assert.deepEqual(small('I worked from 9 am to 5 pm today 2 hours management 1 hour admin 30 minutes break and the rest development'),[['3',120,day],['5',60,day],['break',30,day],['1',270,day]]);
+// A compound duration never splits: "1 hour 15 minutes" stays one segment.
+assert.deepEqual(small('about 1 hour 15 minutes management then 20 minutes break'),[['3',75,day],['break',20,day]]);
+// A workday window followed by one duration still splits, matching the punctuated form.
+assert.deepEqual(small('I worked from 9 am to 11 am 30 minutes finance'),[['8',30,day]]);
+// A range plus a single duration without a window phrase stays together and keeps the ambiguity flag.
+const amb=parse('from 1 pm to 2 pm 20 minutes admin');
+assert.equal(amb.rows.length,1);
+assert.ok(amb.rows[0].flags.some(f=>f.includes('differ')));
+console.log('20 parser checks passed');

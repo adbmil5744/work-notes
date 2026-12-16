@@ -18,13 +18,44 @@ function categories(t){let explicit=[...t.matchAll(/(?:#\s*|\b(?:bucket|category
  const rules=[/\b(development work|development|donor outreach)\b/,/\b(campaign|ad book|banquet|dinner video)\b/,/\b(management|direct reports?)\b/,/\b(school leadership|leadership)\b/,/\b(admin|administration|my own office work|office tasks)\b/,/\b(operations|ops)\b/,/\b(building|facilities)\b/,/\b(finance|fiscal|bookkeeping|budget)\b/,/\b(board)\b/,/\b(community relations|community outreach)\b/,/\b(professional development|training)\b/,/\b(staff support|staff check[- ]?ins?|general office|help(?:ing|ed)? (?:a |my )?(?:colleagues?|staff)|colleague asked)\b/,/\b(planning)\b/];
  let hits=rules.map((r,i)=>r.test(t)?i+1:0).filter(Boolean);if(hits.includes(11)&&!/\bdevelopment work\b/.test(t))hits=hits.filter(x=>x!==1);if(hits.includes(2)&&!/\band planning\b/.test(t))hits=hits.filter(x=>x!==13);return hits;}
 function duration(t){const pats=[...t.matchAll(/\b(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?)\b(?:\s*(?:and\s+)?(\d+(?:\.\d+)?)(?:\s*(?:minutes?|mins?)\b)?(?![\d.:]))?/g)];if(!pats.length)return null;if(pats.length>1)return NaN;let [,n,u,m]=pats[0];return Math.round(+n*(u[0]==='h'?60:1)+(u[0]==='h'?+m||0:0));}
+
+ // Dictation rarely adds punctuation. Inside each sentence, split a list of
+ // "duration + what it was" segments even without commas: cut before a new
+ // duration when what came before already holds a duration, or is a workday
+ // window ("I worked from X to Y" with no category of its own). Never cut a
+ // compound duration ("1 hour 15 minutes"), and cut before a remainder phrase
+ // ("and the rest development") so it can resolve against the window.
+ function splitFurther(bit){
+  bit=bit.replace(/^and\s+/,'');
+  if(!bit)return[];
+  const durRe=/\b(?:(?:about|roughly|approximately|around)\s+)?\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?)\b/g;
+  const rangeRe=new RegExp(clockPat+'\\s*(?:to|until|through|-)\\s*'+clockPat);
+  const cuts=[0];let m;
+  while((m=durRe.exec(bit))){
+   const before=bit.slice(0,m.index).trim();
+   if(!before)continue;
+   if(/\d+(?:\.\d+)?\s*(?:hours?|hrs?)\s*(?:and\s*)?$/.test(before))continue;
+   const hasDuration=/\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?)\b/.test(before);
+   const windowish=rangeRe.test(before)&&/\b(worked|workday|at work)\b/.test(before)&&!categories(before).length&&!/\b(break|lunch|errands?)\b/.test(before);
+   if(hasDuration||windowish)cuts.push(m.index);
+  }
+  const rm=bit.match(/\b(?:and\s+)?(?:put\s+)?the\s+(?:remainder|remaining|rest)\b/);
+  if(rm&&rm.index>0&&bit.slice(0,rm.index).trim())cuts.push(rm.index);
+  const sorted=[...new Set(cuts)].sort((a,b)=>a-b),out=[];
+  for(let i=0;i<sorted.length;i++){
+   const seg=bit.slice(sorted[i],sorted[i+1]).trim().replace(/^(?:and\s+)?then\s+/,'').replace(/^and\s+/,'');
+   if(seg)out.push(seg);
+  }
+  return out;
+ }
 function drafts(input,day){let src=normalize(input),rows=[], windows=[], notices=[];let baseDay=day, crossed=false;
  // Keep familiar corrections when the replacement is explicit; don't infer reversed or vague corrections.
  src=src.replace(new RegExp('('+clockPat+')\\s*(?:,\\s*actually\\s+|,\\s*no,?\\s*|\\s+to\\s+let[’\']?s say\\s+)('+clockPat+')(?=\\s*(?:to|until|[-,.;]|$))','g'),'$2').replace(/\b(am|pm)\s*,\s*(?=to\b|until\b)/g,'$1 ');
  src=src.replace(/\b(today|yesterday|last night|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)),\s*/g,'$1 ');
  let bits=src.split(/(?:\r?\n|;|(?<!\d)\.(?=\s|$)|(?<=\d)\.(?!\d)|,\s*(?=(?:and\s+)?then\b)|(?<!\b(?:am|pm|noon|midnight))(?<![\d:]),\s*(?=(?:about\s+)?\d+(?:\.\d+)?\s+(?:hours?|minutes?)\b)|\s+(?:and\s+)?then\b\s*|,?\s+and\s+(?=(?:from\s+)?\d+(?:\.\d+)?\s+(?:hours?|minutes?)\b))/).map(s=>s.trim().replace(/^(?:and\s+)?then\s+/,'')).filter(Boolean);
+ bits=[].concat(...bits.map(splitFurther));
  const rr=new RegExp('(?:\\bfrom\\s+)?\\b('+clockPat+')\\s*(?:\\bto\\b|\\buntil\\b|\\bthrough\\b|-)\\s*('+clockPat+')(?![\\d:])','g');
- for(const text of bits){let matches=[...text.matchAll(rr)].filter(m=>!/^\s*(?:hours?|minutes?|mins?|hrs?)\b/.test(text.slice(m.index+m[0].length)));let cats=categories(text),mins=duration(text),nonwork=/\b(break|lunch|errands?|personal time|personal matter|nonwork|non-work)\b/.test(text),rest=/\b(remainder|remaining|rest of (?:the|that))\b/.test(text);let date=/\b(yesterday|last night)\b/.test(text)?isoShift(baseDay,-1):baseDay;
+ for(const text of bits){let matches=[...text.matchAll(rr)].filter(m=>!/^\s*(?:hours?|minutes?|mins?|hrs?)\b/.test(text.slice(m.index+m[0].length)));let cats=categories(text),mins=duration(text),nonwork=/\b(break|lunch|errands?|personal time|personal matter|nonwork|non-work)\b/.test(text),rest=/\b(remainder|remaining|rest of (?:the|that)|the rest)\b/.test(text);let date=/\b(yesterday|last night)\b/.test(text)?isoShift(baseDay,-1):baseDay;
  let namedDate=/\b(?:last week|(?:on |last )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/.test(text);if(namedDate){date='';notices.push('Check the date for: '+text);}
  if(/\b(?:actually|rather|instead|i mean|not sure|not )\b/.test(text)) notices.push('Check the correction or uncertainty in: '+text);
  if(matches.length&&cats.length===0&&!nonwork&&!rest&&/\b(worked|workday|at work)\b/.test(text)){for(let m of matches)windows.push({date, pair:parseRange(m[1],m[2]), text:m[0]});if(matches.some(m=>!parseRange(m[1],m[2])))notices.push('Add AM/PM to the workday window before allocating any remainder.');continue;}

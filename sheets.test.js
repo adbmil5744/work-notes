@@ -98,8 +98,13 @@ const dv = reqs.find(r => r.setDataValidation);
 assert.deepEqual(dv.setDataValidation.rule.condition.values.map(v => v.userEnteredValue), ['Vacation day', 'Personal hours', 'Holiday']);
 // batchUpdate rectangles cover every tab
 const data = templateBatchData(actual);
-assert.deepEqual(data.map(d => d.range.split('!')[0]), TAB_NAMES);
-assert.equal(data.find(d => d.range.startsWith('Daily')).values.length, 371);
+assert.deepEqual(data.map(d => d.range.split('!')[0].replace(/'/g, '')), TAB_NAMES);
+assert.equal(data.find(d => d.range.includes('Daily')).values.length, 371);
+
+// 9b. Every A1 range single-quotes its sheet name: names with spaces
+// ('Read me', 'Time off', 'Fiscal year') are rejected with HTTP 400 otherwise.
+for (const d of data) assert.ok(d.range.startsWith("'"), 'unquoted range: ' + d.range);
+console.log('range quoting checks passed');
 console.log('5 template checks passed');
 
 // 10. Second-device join decisions
