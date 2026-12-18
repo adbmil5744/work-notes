@@ -311,6 +311,53 @@ const WorkNotesSync = (() => {
 
   const range = r => '/values/' + encodeURIComponent(r);
 
+  // Diagnostic only: one authenticated GET, no token refresh, writes, or sync state changes.
+  async function checkConnection() {
+    if (!token) return 'Step: Google sign-in. Sign in first. No request sent.';
+    const id = loadStore().sheetId;
+    if (!id) return 'Step: Sheet link. No spreadsheet is linked. No request sent.';
+    const path = range(qTab(SHEETS_TAB) + 'A1:J1');
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 12000);
+    const prefix = 'Step: Read Entries header.';
+    let summary = '';
+    try {
+      const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}${path}`, {
+        method: 'GET', headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: controller.signal
+      });
+      const mime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const standardTypes = ['application/json', 'application/problem+json', 'text/json', 'text/html', 'application/xhtml+xml', 'text/plain', 'text/xml', 'application/xml', 'application/octet-stream'];
+      const safeType = !mime ? 'not provided' : standardTypes.includes(mime) ? mime : 'other (not shown)';
+      summary = `${prefix} HTTP ${res.status}. Content type: ${safeType}.`;
+      const body = (await res.text()).trim();
+      if (!body) return `${summary} Response: empty.`;
+      let parsed;
+      let json = false;
+      try { parsed = JSON.parse(body); json = true; } catch {}
+      if (json) {
+        const googleError = parsed?.error && typeof parsed.error.code === 'number' &&
+          typeof parsed.error.message === 'string' && !!parsed.error.message.trim();
+        if (googleError) return `${summary} Response: Google-style JSON error (message not shown).`;
+        const googleRange = typeof parsed?.range === 'string' && parsed.majorDimension === 'ROWS';
+        if (res.ok && googleRange) {
+          const values = parsed.values?.[0];
+          const matches = Array.isArray(values) && SHEETS_HEADERS.every((h, i) =>
+            String(values[i] || '').trim().toLowerCase() === h.toLowerCase());
+          return `${summary} Response: Google Sheets JSON. ${matches ? 'Expected header found.' : 'The header is missing or does not match.'}`;
+        }
+        return `${summary} Response: JSON without the expected Google Sheets details.`;
+      }
+      if (mime === 'text/html' || mime === 'application/xhtml+xml' || /^<(?:!doctype\s+html|html|head|body)\b/i.test(body)) {
+        return `${summary} Response: HTML page, possibly a block or gateway error page.`;
+      }
+      return `${summary} Response: neither Google JSON nor an HTML page.`;
+    } catch {
+      if (summary) return `${summary} Response body could not be read${timedOut ? ' before the check timed out' : ''}.`;
+      return `${prefix} No HTTP response was visible to the app. ${timedOut ? 'The check timed out.' : 'The request may have been blocked or the connection may have failed.'}`;
+    } finally { clearTimeout(timeout); }
+  }
+
   // Create the "Work Notes log" spreadsheet in the user's Drive and write the
   // whole template (tabs, headers, formulas, formats, dropdown) into it.
   // Find sheets this app previously created (visible under drive.file).
@@ -415,5 +462,5 @@ const WorkNotesSync = (() => {
     saveStore(s);
   }
 
-  return { loadStore, saveStore, configured, linked, signIn, signOut, isSignedIn, findExistingSheets, linkSheet, createWorkbook, ensureHeaders, push, pull, queue };
+  return { loadStore, saveStore, configured, linked, signIn, signOut, isSignedIn, findExistingSheets, linkSheet, createWorkbook, ensureHeaders, push, pull, queue, checkConnection };
 })();

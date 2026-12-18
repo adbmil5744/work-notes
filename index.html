@@ -46,6 +46,9 @@
   <div class="buttons fieldgap"><button id="saveSync">Save settings</button><button class="primary" id="signin">Sign in with Google</button><button id="signout" hidden>Sign out</button></div>
   <div class="buttons fieldgap"><button id="createSheet" hidden>Create my sheet</button><a id="sheetLink" class="action" hidden href="#" target="_blank" rel="noopener">Open my sheet</a><button id="syncNow">Sync now</button></div>
   <p class="small" id="sync-pending"></p>
+  <div class="buttons fieldgap"><button type="button" id="checkConnection" aria-describedby="connection-help">Check connection</button></div>
+  <p class="small" id="connection-help">Checks whether Work Notes can read the sheet header. It does not sync or save anything.</p>
+  <p class="small" id="connection-result" role="status" aria-live="polite" aria-atomic="true"></p>
   <div id="join" hidden><p class="small" id="join-text"></p><div class="buttons" id="join-buttons"></div></div>
  </div>
  <div class="card"><p class="small">Sign-in happens on Google's own page. The app asks for Google's per-file permission, so it can only create and update its own "Work Notes log" spreadsheet, and cannot see any other file in your Drive. Entries changed on another device appear after a sync; anything saved while offline is marked <b>not yet synced</b> in the Week view and uploads on the next sync. Everything works without signing in too: entries simply stay in this browser.</p></div>

@@ -86,6 +86,14 @@ $('signout').onclick=()=>{WorkNotesSync.signOut();joinCandidates=null;joinError=
 $('createSheet').onclick=async()=>{status('Creating your sheet…');try{await WorkNotesSync.createWorkbook();joinCandidates=null;joinError='';joinForceCreate=false;renderShare();status('Sheet created in your Drive. Syncing…');await syncNow();}catch(err){status('Could not create the sheet: '+err.message,true);renderShare();}};
 async function syncNow(){try{await WorkNotesSync.push(bucketName);const result=await WorkNotesSync.pull(entries);store(result.merged);await WorkNotesSync.push(bucketName);renderSharePending();if(currentView==='week')renderWeek();status(`Sync complete. ${result.removed.length?`${result.removed.length} entr${result.removed.length===1?'y':'ies'} removed that were deleted elsewhere. `:''}This device and your sheet now match.`);}catch(err){status('Sync did not finish: '+err.message,true);}renderShare();}
 $('syncNow').onclick=syncNow;
+$('checkConnection').onclick=async()=>{
+ const button=$('checkConnection'), result=$('connection-result');
+ button.disabled=true;
+ result.textContent='Checking the sheet header…';
+ try { result.textContent=await WorkNotesSync.checkConnection(); }
+ catch { result.textContent='Check failed before response details could be read. No data was changed.'; }
+ finally { button.disabled=false; }
+};
 function voiceState(){ $('dictate').innerHTML=dictating?'Stop dictation':'<span aria-hidden="true">◉</span> Dictate';$('record').textContent=recorder?.state==='recording'?'Stop recording':requesting?'Opening mic…':'Record audio';$('dictate').disabled=requesting||recorder?.state==='recording';$('record').disabled=dictating||requesting; }
 $('dictate').onclick=()=>{const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Recognizer){status('This browser does not offer direct dictation. Use the keyboard mic or paste a transcript.',true);$('transcript').focus();return;}if(dictating){try{speech.stop();}catch{}return;}speech=new Recognizer();speech.lang='en-US';speech.continuous=true;speech.interimResults=false;
  speech.onstart=()=>{dictating=true;voiceState();status('Listening. Tap Stop dictation when finished.');};speech.onresult=event=>{let next='';for(let i=event.resultIndex;i<event.results.length;i++)if(event.results[i].isFinal)next+=' '+event.results[i][0].transcript.trim();if(next.trim())$('transcript').value=($('transcript').value+' '+next.trim()).trim();};
